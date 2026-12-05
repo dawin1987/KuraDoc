@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prueba impresión Android · KuraDoc</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#f4f6f8;color:#14213d;max-width:520px;margin-inline:auto}
+h1{font-size:20px;margin:0 0 4px}p,li{font-size:15px;line-height:1.45}
+button,a.b{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:16px;border:0;border-radius:12px;background:#0b6bcb;color:#fff;font-size:17px;font-weight:600;text-align:center;text-decoration:none}
+button.s,a.s{background:#475569}
+#log{white-space:pre-wrap;background:#fff;border:1px solid #d5dbe3;border-radius:10px;padding:10px;font:13px/1.4 monospace;min-height:60px}
+.aviso{background:#fff7e0;border:1px solid #f0d58a;border-radius:10px;padding:10px;font-size:14px}
+</style></head><body>
+<h1>Prueba de impresión · Android</h1>
+<p class="aviso">Página de prueba independiente. No toca el ticketero ni Firebase. Solo comprueba que tu teléfono y la 2C-POS58-BU imprimen.</p>
+<ol>
+<li>Instala <b>RawBT</b> desde Google Play.</li>
+<li>Empareja la impresora en Ajustes → Bluetooth del teléfono.</li>
+<li>En RawBT elige la impresora (Bluetooth), papel 58 mm, y pulsa su botón de prueba.</li>
+<li>Abre esta página en Chrome y pulsa el botón azul.</li>
+</ol>
+<button id="b1">1. Imprimir prueba con RawBT</button>
+<a id="b2" class="b s" href="#">2. Alternativa: enlace rawbt:</a>
+<button id="b3" class="s">3. Diagnóstico: Web Bluetooth (BLE)</button>
+<div id="log">Esperando…</div>
+<script>
+(function(){
+var log=function(t){document.getElementById('log').textContent+='\n'+t};
+document.getElementById('log').textContent='Navegador: '+navigator.userAgent;
+var MAP={'á':0xA0,'é':0x82,'í':0xA1,'ó':0xA2,'ú':0xA3,'ñ':0xA4,'Ñ':0xA5,'Á':0xB5,'É':0x90,'Í':0xD6,'Ó':0xE0,'Ú':0xE9,'ü':0x81,'¿':0xA8,'¡':0xAD};
+function txt(s){var o=[];for(var i=0;i<s.length;i++){var c=s[i];if(MAP[c]!==undefined)o.push(MAP[c]);else{var n=s.charCodeAt(i);o.push(n<128?n:63)}}return o}
+function ticket(){
+ var b=[0x1B,0x40,0x1B,0x74,19,0x1B,0x61,1,0x1D,0x21,0x11];
+ b=b.concat(txt('Hola KuraDoc\n'));
+ b=b.concat([0x1D,0x21,0x00]).concat(txt('Prueba de impresion\nAcentos: áéíóú ñ ¿¡\n'));
+ b=b.concat([0x1D,0x21,0x33]).concat(txt('A-023\n')).concat([0x1D,0x21,0x00]);
+ b=b.concat(txt('--------------------------------\n')).concat([0x1B,0x61,0]);
+ b=b.concat(txt('Si lees esto, funciona.\n\n\n\n'));
+ return new Uint8Array(b);
+}
+function b64(u8){var s='';for(var i=0;i<u8.length;i++)s+=String.fromCharCode(u8[i]);return btoa(s)}
+var datos=b64(ticket());
+var intent='intent:base64,'+datos+'#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
+var directo='rawbt:base64,'+datos;
+document.getElementById('b1').onclick=function(){log('Abriendo RawBT (intent)…');location.href=intent};
+document.getElementById('b2').href=directo;
+document.getElementById('b2').onclick=function(){log('Abriendo RawBT (rawbt:)…')};
+document.getElementById('b3').onclick=async function(){
+ if(!navigator.bluetooth){log('Este navegador no tiene Web Bluetooth.');return}
+ try{
+  var d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:['000018f0-0000-1000-8000-00805f9b34fb','0000ff00-0000-1000-8000-00805f9b34fb','e7810a71-73ae-499d-8c15-faa9aef0c3f2','49535343-fe7d-4ae5-8fa9-9fafd205e455']});
+  log('Dispositivo: '+d.name);
+  var g=await d.gatt.connect();var ss=await g.getPrimaryServices();
+  log('Servicios BLE: '+ss.map(function(s){return s.uuid}).join(', '));
+  var w=null;
+  for(var s of ss){var cs=await s.getCharacteristics();for(var c of cs){log(' '+c.uuid+' write='+c.properties.write+' wnr='+c.properties.writeWithoutResponse);if(!w&&(c.properties.write||c.properties.writeWithoutResponse))w=c}}
+  if(!w){log('Sin característica de escritura.');return}
+  var u=ticket();for(var i=0;i<u.length;i+=100){var ch=u.slice(i,i+100);if(w.properties.writeWithoutResponse)await w.writeValueWithoutResponse(ch);else await w.writeValue(ch)}
+  log('Enviado por BLE.');
+ }catch(e){log('Error: '+e.name+' '+e.message)}
+};
+})();
+</script></body></html>
